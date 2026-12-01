@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Sistem Kendali & Telemetri Fermentasi Tempe</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg-canvas: #F3F5F8;
+      --bg-card: #FFFFFF;
+      --bg-subtle: #F8FAFC;
+      --border: #E2E8F0;
+      --border-strong: #CBD5E1;
+      --text-primary: #0F172A;
+      --text-secondary: #475569;
+      --text-muted: #64748B;
+      --emerald: #059669;
+      --emerald-bg: #ECFDF5;
+      --emerald-border: #A7F3D0;
+      --amber: #D97706;
+      --amber-bg: #FFFBEB;
+      --amber-border: #FDE68A;
+      --crimson: #DC2626;
+      --crimson-bg: #FEF2F2;
+      --crimson-border: #FECACA;
+      --cobalt: #2563EB;
+      --cobalt-bg: #EFF6FF;
+      --cobalt-border: #BFDBFE;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
+      --radius-lg: 14px;
+      --radius-md: 10px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { max-width: 100%; overflow-x: hidden; }
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      -webkit-text-size-adjust: 100%;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+
+    .topbar {
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 40;
+      padding: 14px 24px;
+    }
+    .topbar-inner {
+      max-width: 1280px; margin: 0 auto;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-icon {
+      width: 40px; height: 40px; flex-shrink: 0;
+      background: var(--text-primary); color: #fff;
+      border-radius: 10px; display: grid; place-items: center;
+      font-weight: 700; font-size: 16px;
+    }
+    .brand h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+    .brand p { font-size: 12px; color: var(--text-muted); }
+
+    .topbar-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 12px; border-radius: 999px;
+      font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--bg-subtle);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); flex-shrink: 0; }
+    .dot.live { background: var(--emerald); box-shadow: 0 0 0 3px var(--emerald-bg); animation: pulse 2s infinite; }
+    .dot.warn { background: var(--amber); }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 8px 14px; border-radius: 8px;
+      font-family: inherit; font-size: 13px; font-weight: 600;
+      cursor: pointer; border: 1px solid var(--border);
+      background: var(--bg-card); color: var(--text-primary);
+      transition: all 0.15s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn:hover { background: var(--bg-subtle); border-color: var(--border-strong); }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--text-primary); color: #fff; border-color: var(--text-primary); }
+    .btn-primary:hover { background: #1E293B; }
+    .btn-unlocked { background: var(--emerald-bg); color: var(--emerald); border-color: var(--emerald-border); }
+    .btn-locked { background: var(--amber-bg); color: var(--amber); border-color: var(--amber-border); }
+
+    .container { max-width: 1280px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 20px; }
+
+    .alert-banner {
+      display: none; padding: 14px 18px; border-radius: var(--radius-md);
+      background: var(--crimson-bg); border: 1px solid var(--crimson-border);
+      color: var(--crimson); font-weight: 600; font-size: 14px;
+      align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .alert-banner.show { display: flex; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+    @media (max-width: 1024px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius-lg); padding: 20px; box-shadow: var(--shadow-sm);
+      min-width: 0;
+    }
+    .card-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+    .card-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+
+    .badge { padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; }
+    .b-emerald { background: var(--emerald-bg); color: var(--emerald); border: 1px solid var(--emerald-border); }
+    .b-amber { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-border); }
+    .b-crimson { background: var(--crimson-bg); color: var(--crimson); border: 1px solid var(--crimson-border); }
+    .b-cobalt { background: var(--cobalt-bg); color: var(--cobalt); border: 1px solid var(--cobalt-border); }
+    .b-neutral { background: var(--bg-subtle); color: var(--text-secondary); border: 1px solid var(--border); }
+
+    .kpi-val { font-size: 34px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; margin: 4px 0 10px 0; }
+    .kpi-unit { font-size: 16px; font-weight: 600; color: var(--text-muted); }
+    .kpi-meta { font-size: 12px; color: var(--text-secondary); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+    .progress-track { height: 6px; background: var(--bg-subtle); border-radius: 99px; overflow: hidden; margin-bottom: 8px; border: 1px solid var(--border); }
+    .progress-fill { height: 100%; background: var(--emerald); transition: width 0.4s ease, background-color 0.3s ease; }
+
+    .chart-wrap { position: relative; height: 290px; width: 100%; margin-top: 8px; }
+
+    .split-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 20px; }
+    @media (max-width: 960px) { .split-grid { grid-template-columns: 1fr; } }
+
+    .mode-switch {
+      display: grid; grid-template-columns: 1fr 1fr;
+      background: var(--bg-subtle); padding: 4px;
+      border-radius: 10px; border: 1px solid var(--border); margin-bottom: 14px;
+    }
+    .mode-btn {
+      padding: 10px 12px; border: none; background: transparent; border-radius: 7px;
+      font-family: inherit; font-size: 13px; font-weight: 700;
+      color: var(--text-secondary); cursor: pointer; transition: all 0.2s ease;
+    }
+    .mode-btn.active-auto { background: var(--cobalt); color: #fff; box-shadow: var(--shadow-sm); }
+    .mode-btn.active-manual { background: var(--amber); color: #fff; box-shadow: var(--shadow-sm); }
+
+    .info-strip {
+      font-size: 12px; color: var(--text-secondary);
+      background: var(--bg-subtle); border: 1px solid var(--border);
+      padding: 10px 12px; border-radius: 8px; margin-bottom: 16px;
+    }
+
+    .actuator-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    @media (max-width: 540px) { .actuator-grid { grid-template-columns: 1fr; } }
+
+    .act-card {
+      border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      background: var(--bg-card); transition: all 0.2s ease;
+    }
+    .act-card.is-on { border-color: var(--cobalt-border); background: #F8FAFF; }
+    .act-card.is-on-warm { border-color: var(--amber-border); background: #FFFDF7; }
+    .act-card.is-on-danger { border-color: var(--crimson-border); background: #FFF8F8; }
+    .act-card.is-locked-auto {
+      background: #F8FAFC; border-style: dashed; border-color: var(--border-strong);
+      opacity: 0.58; cursor: not-allowed;
+    }
+    .act-card.is-locked-auto .switch { pointer-events: none; }
+
+    .act-info { min-width: 0; }
+    .act-info h4 { font-size: 14px; font-weight: 700; margin-bottom: 2px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .act-info p { font-size: 12px; color: var(--text-muted); }
+    .auto-tag {
+      font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px;
+      background: var(--cobalt-bg); color: var(--cobalt); border: 1px solid var(--cobalt-border);
+    }
+
+    .switch { position: relative; display: inline-block; width: 48px; height: 26px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; cursor: pointer; inset: 0;
+      background-color: #CBD5E1; transition: .25s; border-radius: 34px;
+    }
+    .slider:before {
+      position: absolute; content: ""; height: 20px; width: 20px; left: 3px; bottom: 3px;
+      background-color: white; transition: .25s; border-radius: 50%;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    }
+    input:checked + .slider { background-color: var(--emerald); }
+    input:checked + .slider:before { transform: translateX(22px); }
+    input:disabled + .slider { opacity: 0.45; cursor: not-allowed; }
+
+    .cfg-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 16px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px; }
+    .input-group { position: relative; display: flex; align-items: center; }
+    .input-group input {
+      width: 100%; padding: 8px 34px 8px 10px;
+      border: 1px solid var(--border); border-radius: 8px;
+      font-family: 'JetBrains Mono', monospace; font-size: 16px; font-weight: 600;
+      color: var(--text-primary); background: var(--bg-subtle);
+    }
+    .input-group input:focus { outline: none; border-color: var(--cobalt); background: #fff; }
+    .input-group span { position: absolute; right: 10px; font-size: 12px; color: var(--text-muted); font-weight: 600; }
+
+    .table-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .table-container { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-md); -webkit-overflow-scrolling: touch; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th {
+      background: var(--bg-subtle); padding: 11px 14px;
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.05em; color: var(--text-muted); border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    td { padding: 11px 14px; font-size: 13px; border-bottom: 1px solid var(--border); }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #FAFBFD; }
+
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0;
+      background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(2px);
+      z-index: 100; place-items: center; padding: 16px;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal-box {
+      background: #fff; border-radius: 16px; max-width: 380px; width: 100%;
+      padding: 24px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.15);
+      border: 1px solid var(--border);
+    }
+    .modal-box h3 { font-size: 17px; margin-bottom: 6px; }
+    .modal-box p { font-size: 13px; color: var(--text-secondary); margin-bottom: 16px; }
+    .pw-input {
+      width: 100%; padding: 11px 14px; border: 1px solid var(--border-strong);
+      border-radius: 9px; font-size: 16px; letter-spacing: 0.15em;
+      font-family: 'JetBrains Mono', monospace; margin-bottom: 10px;
+    }
+    .pw-input:focus { outline: none; border-color: var(--cobalt); }
+    .pw-err { color: var(--crimson); font-size: 12px; font-weight: 600; min-height: 18px; margin-bottom: 10px; }
+
+    .toast {
+      position: fixed; bottom: 20px; right: 20px;
+      background: var(--text-primary); color: #fff;
+      padding: 12px 18px; border-radius: 10px;
+      font-size: 13px; font-weight: 600; box-shadow: var(--shadow-md);
+      transform: translateY(100px); opacity: 0;
+      transition: all 0.25s ease; z-index: 90;
+      max-width: calc(100vw - 40px);
+    }
+    .toast.show { transform: translateY(0); opacity: 1; }
+
+    /* ---------- Tampilan HP ---------- */
+    @media (max-width: 640px) {
+      .topbar { position: static; padding: 12px; }
+      .brand-icon { width: 34px; height: 34px; font-size: 14px; }
+      .brand h1 { font-size: 15px; }
+      .brand p { display: none; }
+      .topbar-actions { width: 100%; justify-content: space-between; gap: 8px; }
+      .status-pill { font-size: 11px; padding: 5px 10px; }
+      #authBtn { width: 100%; }
+      .container { padding: 12px; gap: 14px; }
+      .card { padding: 14px; }
+      .card-header { flex-wrap: wrap; }
+      .kpi-val { font-size: 28px; }
+      .kpi-grid { gap: 10px; grid-template-columns: 1fr 1fr; }
+      .kpi-grid .card .kpi-val[style] { font-size: 22px !important; }
+      .chart-wrap { height: 220px; }
+      .mode-btn { font-size: 12px; padding: 10px 6px; }
+      .cfg-grid { grid-template-columns: 1fr; }
+      .table-tools { width: 100%; }
+      .table-tools .btn, .table-tools select { flex: 1; }
+      .table-container table { min-width: 480px; }
+      .toast { left: 12px; right: 12px; bottom: 12px; max-width: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon">FT</div>
+        <div>
+          <h1>Fermentasi Tempe Otomatis</h1>
+          <p>Sistem Kendali Iklim Mikro &amp; Interlock Keamanan IoT</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <div class="status-pill">
+          <span class="dot" id="connDot"></span>
+          <span id="connText">Menghubungkan...</span>
+        </div>
+        <div class="status-pill mono" id="lastSyncText" style="color: var(--text-muted);">--:--:--</div>
+        <button class="btn btn-locked" id="authBtn" onclick="toggleAuthSession()">
+          <span id="authBtnIcon">&#128274;</span>
+          <span id="authBtnLabel">Kendali Terkunci</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="alert-banner" id="alertBanner">
+      <span id="alertBannerText">PERINGATAN: Pintu ruang fermentasi dibuka paksa tanpa otorisasi!</span>
+      <span class="badge b-crimson">INTERLOCK AKTIF</span>
+    </div>
+
+    <section class="kpi-grid">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Suhu Ruang</span>
+          <span class="badge b-emerald" id="suhuStatusBadge">OPTIMAL</span>
+        </div>
+        <div class="kpi-val mono"><span id="valSuhu">--.-</span> <span class="kpi-unit">&deg;C</span></div>
+        <div class="progress-track"><div class="progress-fill" id="barSuhu" style="width: 50%;"></div></div>
+        <div class="kpi-meta mono">
+          <span>Min: <b id="lblSuhuMin">30.0</b>&deg;C</span>
+          <span>Buang: <b id="lblSuhuMax">32.5</b>&deg;C</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Kelembapan Relatif</span>
+          <span class="badge b-emerald" id="humStatusBadge">IDEAL</span>
+        </div>
+        <div class="kpi-val mono"><span id="valHum">--.-</span> <span class="kpi-unit">% RH</span></div>
+        <div class="progress-track"><div class="progress-fill" id="barHum" style="width: 75%;"></div></div>
+        <div class="kpi-meta mono">
+          <span>Batas maks: <b id="lblHumMax">85</b>%</span>
+          <span>DHT22</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Mode Operasi</span>
+          <span class="badge b-cobalt" id="modeBadge">AUTO</span>
+        </div>
+        <div class="kpi-val" style="font-size: 26px; margin-top: 8px;" id="valModeTitle">Otomatis</div>
+        <div class="kpi-meta" style="margin-top: 14px;">
+          <span>Otorisasi: <b class="mono" id="valSumberMode">AUTO_SYSTEM</b></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Sensor Pintu &amp; Alarm</span>
+          <span class="badge b-emerald" id="alarmBadge">AMAN</span>
+        </div>
+        <div class="kpi-val" style="font-size: 26px; margin-top: 8px;" id="valPintuTitle">Pintu Tertutup</div>
+        <div class="kpi-meta" style="margin-top: 14px;">
+          <span>Status IR: <b class="mono" id="valPintuRaw">TERTUTUP</b></span>
+          <span>RFID: <b class="mono">AKTIF</b></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header" style="flex-wrap: wrap; gap: 10px;">
+        <div>
+          <span class="card-title">Grafik Telemetri Suhu &amp; Kelembapan Real-Time</span>
+          <p style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">Pemantauan kestabilan ruang fermentasi tempe secara berkala</p>
+        </div>
+        <div class="table-tools">
+          <select id="chartLimit" class="btn" onchange="muatGrafik()">
+            <option value="25">25 Data Terakhir</option>
+            <option value="50" selected>50 Data Terakhir</option>
+            <option value="100">100 Data Terakhir</option>
+          </select>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="telemetryChart"></canvas>
+      </div>
+    </section>
+
+    <section class="split-grid">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Panel Kendali Mode &amp; Aktuator Manual</span>
+          <span class="badge b-neutral" id="ctrlLockIndicator">TERKUNCI</span>
+        </div>
+
+        <div class="mode-switch">
+          <button class="mode-btn active-auto" id="btnModeAuto" onclick="mintaGantiMode('AUTO')">MODE OTOMATIS (AUTO)</button>
+          <button class="mode-btn" id="btnModeManual" onclick="mintaGantiMode('MANUAL')">MODE MANUAL (OVERRIDE)</button>
+        </div>
+
+        <div class="info-strip" id="modeHelperText">
+          <b>Mode Otomatis Aktif:</b> Sakelar aktuator dikunci. Ubah ke <b>MODE MANUAL (OVERRIDE)</b> terlebih dahulu (semua aktuator akan dimatikan) untuk mengendalikan aktuator secara manual.
+        </div>
+
+        <div class="actuator-grid">
+          <div class="act-card is-locked-auto" id="cardHeater" onclick="cekKlikKartuAktuator(event)">
+            <div class="act-info">
+              <h4>Lampu Pemanas <span class="auto-tag" id="tagHeater">AUTO</span></h4>
+              <p id="subHeater">Status: OFF (Relay)</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="swHeater" disabled onchange="kirimKontrolAktuator('HEATER', this.checked ? 'ON' : 'OFF')">
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="act-card is-locked-auto" id="cardKipas" onclick="cekKlikKartuAktuator(event)">
+            <div class="act-info">
+              <h4>Kipas Exhaust <span class="auto-tag" id="tagKipas">AUTO</span></h4>
+              <p id="subKipas">Status: OFF (Sirkulasi)</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="swKipas" disabled onchange="kirimKontrolAktuator('KIPAS', this.checked ? 'ON' : 'OFF')">
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="act-card is-locked-auto" id="cardServo" onclick="cekKlikKartuAktuator(event)">
+            <div class="act-info">
+              <h4>Katup Ventilasi <span class="auto-tag" id="tagServo">AUTO</span></h4>
+              <p id="subServo">Posisi: 0&deg; (Tertutup)</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="swServo" disabled onchange="kirimKontrolAktuator('SERVO', this.checked ? 'BUKA' : 'TUTUP')">
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="act-card is-locked-auto" id="cardAlarm" onclick="cekKlikKartuAktuator(event)">
+            <div class="act-info">
+              <h4>Alarm / Buzzer <span class="auto-tag" id="tagAlarm">AUTO</span></h4>
+              <p id="subAlarm">Status: OFF (Siaga)</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="swAlarm" disabled onchange="kirimKontrolAktuator('ALARM', this.checked ? 'ON' : 'OFF')">
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Kalibrasi Batas Parameter</span>
+          <span class="badge b-cobalt">NVS + CLOUD</span>
+        </div>
+        <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 14px;">
+          Ubah ambang batas kendali otomatis. Nilai baru otomatis tersimpan di memori ESP32-A.
+        </p>
+
+        <div class="cfg-grid">
+          <div class="field">
+            <label>Suhu Min (Heater ON)</label>
+            <div class="input-group"><input type="number" step="0.1" id="inpSuhuMin" value="30.0"><span>&deg;C</span></div>
+          </div>
+          <div class="field">
+            <label>Suhu Target (Heater OFF)</label>
+            <div class="input-group"><input type="number" step="0.1" id="inpSuhuOff" value="31.8"><span>&deg;C</span></div>
+          </div>
+          <div class="field">
+            <label>Suhu Buang Panas (Kipas)</label>
+            <div class="input-group"><input type="number" step="0.1" id="inpSuhuPanas" value="32.5"><span>&deg;C</span></div>
+          </div>
+          <div class="field">
+            <label>Batas Kelembapan Maks</label>
+            <div class="input-group"><input type="number" step="1" id="inpHumMax" value="85"><span>%</span></div>
+          </div>
+          <div class="field">
+            <label>Alarm Suhu Rendah</label>
+            <div class="input-group"><input type="number" step="0.1" id="inpSuhuBawah" value="27.0"><span>&deg;C</span></div>
+          </div>
+          <div class="field">
+            <label>Alarm Suhu Tinggi</label>
+            <div class="input-group"><input type="number" step="0.1" id="inpSuhuAtas" value="35.0"><span>&deg;C</span></div>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <button class="btn btn-primary" style="flex: 1; min-width: 180px;" onclick="simpanKonfigurasiWeb()">Simpan &amp; Terapkan Batas</button>
+          <button class="btn" onclick="resetDefaultKonfigurasi()">Default</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header" style="flex-wrap: wrap; gap: 10px;">
+        <div>
+          <span class="card-title">Log Audit Keamanan, Akses RFID &amp; Kendali</span>
+          <p style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">Rekaman riwayat kejadian sistem secara kronologis</p>
+        </div>
+        <div class="table-tools">
+          <select id="filterLog" class="btn" onchange="renderTabelLog()">
+            <option value="ALL">Semua Kejadian</option>
+            <option value="PINTU">Keamanan Pintu &amp; RFID</option>
+            <option value="MANUAL">Kendali Mode &amp; Aktuator</option>
+            <option value="BATAS">Perubahan Konfigurasi</option>
+          </select>
+          <button class="btn" onclick="exportLogCSV()">Ekspor CSV (Telemetri + Kejadian)</button>
+        </div>
+      </div>
+
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 190px;">Waktu</th>
+              <th style="width: 210px;">Kategori Kejadian</th>
+              <th>Detail Keterangan</th>
+            </tr>
+          </thead>
+          <tbody id="tabelLogBody">
+            <tr><td colspan="3" style="text-align: center; color: var(--text-muted);">Memuat data riwayat dari server...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="authModal">
+    <div class="modal-box">
+      <h3>Otentikasi Operator</h3>
+      <p>Masukkan kata sandi operator untuk membuka akses kendali mode, aktuator manual, dan pengaturan batas.</p>
+      <input type="password" id="pwInput" class="pw-input" placeholder="••••" maxlength="12" onkeydown="if(event.key==='Enter') verifikasiPassword()">
+      <div class="pw-err" id="pwError"></div>
+      <div style="display: flex; gap: 10px; justify-content: flex-end;">
+        <button class="btn" onclick="tutupModalAuth()">Batal</button>
+        <button class="btn btn-primary" onclick="verifikasiPassword()">Buka Akses</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toastBox">Perintah dikirim</div>
+
+<script>
+  const DB_URL  = "https://fermentasitempe-bd90c-default-rtdb.asia-southeast1.firebasedatabase.app";
+  const DB_AUTH = "zshwL61y76Etplu3h3ZzThE28EceWWmxJQzK17u6";
+  const OPERATOR_PASS = "1234";
+  const CMD_TIMEOUT_MS = 20000;
+
+  const EXPORT_LIMIT_TELEMETRI = 2000;
+  const EXPORT_LIMIT_KEJADIAN  = 500;
+
+  let isUnlocked = false;
+  let pendingAction = null;
+  let pendingCmd = null;
+  let lastStatus = {};
+  let currentMode = "AUTO";
+  let configFormInitialized = false;
+  let allLogsCache = [];
+  let chartInstance = null;
+  let statusStream = null;
+  let streamRetryTimer = null;
+  let logBusy = false;
+  let chartBusy = false;
+
+  const IS_MOBILE = window.matchMedia("(max-width: 640px)").matches;
+
+  /* ---------------- AUTH ---------------- */
+  function updateAuthUI() {
+    const btn = document.getElementById("authBtn");
+    const icon = document.getElementById("authBtnIcon");
+    const lbl = document.getElementById("authBtnLabel");
+    const ind = document.getElementById("ctrlLockIndicator");
+    if (isUnlocked) {
+      btn.className = "btn btn-unlocked";
+      icon.innerHTML = "&#128275;";
+      lbl.textContent = "Akses Operator Aktif";
+      ind.textContent = "TERBUKA";
+      ind.className = "badge b-emerald";
+    } else {
+      btn.className = "btn btn-locked";
+      icon.innerHTML = "&#128274;";
+      lbl.textContent = "Kendali Terkunci";
+      ind.textContent = "TERKUNCI";
+      ind.className = "badge b-neutral";
+    }
+    syncSwitchEnableState();
+  }
+
+  function toggleAuthSession() {
+    if (isUnlocked) {
+      isUnlocked = false;
+      updateAuthUI();
+      showToast("Sesi operator dikunci kembali.");
+    } else {
+      bukaModalAuth(null);
+    }
+  }
+
+  function bukaModalAuth(callback) {
+    pendingAction = callback;
+    document.getElementById("pwError").textContent = "";
+    const inp = document.getElementById("pwInput");
+    inp.value = "";
+    document.getElementById("authModal").classList.add("open");
+    setTimeout(() => inp.focus(), 100);
+  }
+
+  function tutupModalAuth() {
+    document.getElementById("authModal").classList.remove("open");
+    pendingAction = null;
+  }
+
+  function verifikasiPassword() {
+    const val = document.getElementById("pwInput").value.trim();
+    if (val === OPERATOR_PASS) {
+      isUnlocked = true;
+      updateAuthUI();
+      const cb = pendingAction;
+      tutupModalAuth();
+      showToast("Otentikasi berhasil. Kendali dibuka.");
+      if (typeof cb === "function") cb();
+    } else {
+      document.getElementById("pwError").textContent = "Kata sandi salah. Silakan coba lagi.";
+    }
+  }
+
+  function jalankanDenganAuth(fn) {
+    if (isUnlocked) fn();
+    else bukaModalAuth(fn);
+  }
+
+  /* ---------------- TOAST ---------------- */
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById("toastBox");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+  }
+
+  /* ---------------- KONTROL ---------------- */
+  function hitungEfektif(d) {
+    const e = {
+      mode: d.mode || "AUTO",
+      heater: !!d.heater,
+      kipas: !!d.kipas,
+      servoBuka: Number(d.servo) > 0,
+      alarm: !!d.buzzer
+    };
+    if (pendingCmd) {
+      const p = pendingCmd;
+      if (p.aksi === "SET_MODE") {
+        e.mode = p.nilai;
+        if (p.nilai === "MANUAL") {
+          e.heater = false; e.kipas = false; e.servoBuka = false; e.alarm = false;
+        }
+      } else if (p.aksi === "HEATER") {
+        e.heater = p.nilai === "ON";
+      } else if (p.aksi === "KIPAS") {
+        e.kipas = p.nilai === "ON";
+      } else if (p.aksi === "SERVO") {
+        e.servoBuka = p.nilai === "BUKA";
+      } else if (p.aksi === "ALARM") {
+        e.alarm = p.nilai === "ON";
+      }
+    }
+    return e;
+  }
+
+  function sudahTerkonfirmasi(d, p) {
+    if (d.ack_cmd === p.id) return true;
+    if (p.aksi === "SET_MODE") return (d.mode || "") === p.nilai;
+    if (p.aksi === "HEATER") return !!d.heater === (p.nilai === "ON");
+    if (p.aksi === "KIPAS") return !!d.kipas === (p.nilai === "ON");
+    if (p.aksi === "SERVO") return (Number(d.servo) > 0) === (p.nilai === "BUKA");
+    if (p.aksi === "ALARM") return !!d.buzzer === (p.nilai === "ON");
+    return false;
+  }
+
+  function setAktuator(swId, subId, cardId, on, onCls, teksOn, teksOff, lock) {
+    document.getElementById(swId).checked = on;
+    document.getElementById(subId).textContent = on ? teksOn : teksOff;
+    document.getElementById(cardId).className = "act-card" + lock + (on ? " " + onCls : "");
+  }
+
+  function renderKontrol(e) {
+    currentMode = e.mode;
+    const isManual = e.mode === "MANUAL";
+    const pm = pendingCmd && pendingCmd.aksi === "SET_MODE" ? pendingCmd.nilai : null;
+
+    const btnAuto = document.getElementById("btnModeAuto");
+    const btnMan = document.getElementById("btnModeManual");
+    btnAuto.textContent = pm === "AUTO" ? "MENGAKTIFKAN AUTO..." : "MODE OTOMATIS (AUTO)";
+    btnMan.textContent = pm === "MANUAL" ? "MENGAKTIFKAN MANUAL..." : "MODE MANUAL (OVERRIDE)";
+    btnAuto.className = "mode-btn " + (!isManual ? "active-auto" : "");
+    btnMan.className = "mode-btn " + (isManual ? "active-manual" : "");
+
+    const badge = document.getElementById("modeBadge");
+    badge.textContent = e.mode;
+    badge.className = "badge " + (isManual ? "b-amber" : "b-cobalt");
+    document.getElementById("valModeTitle").textContent = isManual ? "Manual Override" : "Otomatis";
+    document.getElementById("valSumberMode").textContent = lastStatus.sumber_mode || "-";
+
+    document.getElementById("modeHelperText").innerHTML = isManual
+      ? "<b>Mode Manual Aktif:</b> Sakelar terbuka. Silakan nyalakan pemanas, kipas, katup servo, atau alarm secara terpisah."
+      : "<b>Mode Otomatis Aktif:</b> Sakelar aktuator dikunci. Ubah ke <b>MODE MANUAL (OVERRIDE)</b> terlebih dahulu (semua aktuator akan dimatikan) untuk mengendalikan aktuator secara manual.";
+
+    const lock = isManual ? "" : " is-locked-auto";
+    setAktuator("swHeater", "subHeater", "cardHeater", e.heater, "is-on-warm", "Status: ON (Memanaskan)", "Status: OFF (Relay)", lock);
+    setAktuator("swKipas", "subKipas", "cardKipas", e.kipas, "is-on", "Status: ON (Berputar)", "Status: OFF (Sirkulasi)", lock);
+    setAktuator("swServo", "subServo", "cardServo", e.servoBuka, "is-on", "Posisi: 50° (Terbuka)", "Posisi: 0° (Tertutup)", lock);
+    setAktuator("swAlarm", "subAlarm", "cardAlarm", e.alarm, "is-on-danger", "Status: ON (Berbunyi)", "Status: OFF (Siaga)", lock);
+
+    syncSwitchEnableState();
+  }
+
+  function syncSwitchEnableState() {
+    const isManual = currentMode === "MANUAL";
+    const bolehManual = isUnlocked && isManual && !pendingCmd;
+    ["swHeater", "swKipas", "swServo", "swAlarm"].forEach(id => {
+      document.getElementById(id).disabled = !bolehManual;
+    });
+    ["tagHeater", "tagKipas", "tagServo", "tagAlarm"].forEach(id => {
+      document.getElementById(id).style.display = isManual ? "none" : "inline-block";
+    });
+  }
+
+  function cekKlikKartuAktuator(e) {
+    if (currentMode !== "MANUAL") {
+      e.preventDefault();
+      showToast("Terkunci! Pindah ke MODE MANUAL (OVERRIDE) dulu untuk mengontrol aktuator.");
+      return;
+    }
+    if (!isUnlocked) {
+      e.preventDefault();
+      bukaModalAuth(null);
+    }
+  }
+
+  async function kirimPerintah(aksi, nilai) {
+    if (pendingCmd) {
+      showToast("Tunggu, perintah sebelumnya sedang diproses ESP32...");
+      renderKontrol(hitungEfektif(lastStatus));
+      return;
+    }
+    const id = String(Date.now());
+    pendingCmd = { id, aksi, nilai, sentAt: Date.now() };
+    renderKontrol(hitungEfektif(lastStatus));
+
+    try {
+      await fetch(`${DB_URL}/tempe/kontrol_web.json?auth=${DB_AUTH}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cmd_id: id, aksi: aksi, nilai: nilai })
+      });
+      showToast(`Perintah ${aksi} (${nilai}) dikirim ke ESP32...`);
+    } catch (e) {
+      pendingCmd = null;
+      showToast("Gagal mengirim perintah. Cek koneksi internet.");
+      renderKontrol(hitungEfektif(lastStatus));
+    }
+  }
+
+  function mintaGantiMode(targetMode) {
+    jalankanDenganAuth(() => {
+      if (targetMode === currentMode) return;
+      kirimPerintah("SET_MODE", targetMode);
+    });
+  }
+
+  function kirimKontrolAktuator(aksi, nilai) {
+    if (!isUnlocked || currentMode !== "MANUAL") {
+      renderKontrol(hitungEfektif(lastStatus));
+      return;
+    }
+    kirimPerintah(aksi, nilai);
+  }
+
+  /* ---------------- KONFIGURASI BATAS ---------------- */
+  function resetDefaultKonfigurasi() {
+    jalankanDenganAuth(() => {
+      document.getElementById("inpSuhuMin").value   = "30.0";
+      document.getElementById("inpSuhuOff").value   = "31.8";
+      document.getElementById("inpSuhuPanas").value = "32.5";
+      document.getElementById("inpHumMax").value    = "85";
+      document.getElementById("inpSuhuBawah").value = "27.0";
+      document.getElementById("inpSuhuAtas").value  = "35.0";
+      simpanKonfigurasiWeb();
+    });
+  }
+
+  function simpanKonfigurasiWeb() {
+    jalankanDenganAuth(async () => {
+      const sMin   = parseFloat(document.getElementById("inpSuhuMin").value);
+      const sOff   = parseFloat(document.getElementById("inpSuhuOff").value);
+      const sPanas = parseFloat(document.getElementById("inpSuhuPanas").value);
+      const hMax   = parseFloat(document.getElementById("inpHumMax").value);
+      const sBawah = parseFloat(document.getElementById("inpSuhuBawah").value);
+      const sAtas  = parseFloat(document.getElementById("inpSuhuAtas").value);
+
+      if ([sMin, sOff, sPanas, hMax, sBawah, sAtas].some(isNaN)) {
+        showToast("Pastikan semua kolom angka terisi valid.");
+        return;
+      }
+      if (sOff <= sMin) {
+        showToast("Suhu Target OFF harus lebih tinggi dari Suhu Min.");
+        return;
+      }
+
+      const payload = {
+        cfg_id: String(Date.now()),
+        suhu_min: sMin,
+        suhu_target_off: sOff,
+        suhu_buang_panas: sPanas,
+        hum_max: hMax,
+        suhu_bahaya_bawah: sBawah,
+        suhu_bahaya_atas: sAtas
+      };
+
+      try {
+        await fetch(`${DB_URL}/tempe/konfigurasi.json?auth=${DB_AUTH}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        showToast("Batas parameter disimpan & disinkronkan ke ESP32.");
+      } catch (e) {
+        showToast("Gagal menyimpan konfigurasi.");
+      }
+    });
+  }
+
+  /* ---------------- STATUS REALTIME (SSE) ---------------- */
+  function terapkanStatus(d) {
+    if (!d) return;
+    lastStatus = d;
+
+    if (pendingCmd) {
+      if (sudahTerkonfirmasi(d, pendingCmd)) {
+        pendingCmd = null;
+      } else if (Date.now() - pendingCmd.sentAt > CMD_TIMEOUT_MS) {
+        pendingCmd = null;
+        showToast("ESP32 belum mengonfirmasi perintah. Periksa koneksi ESP32.");
+      }
+    }
+
+    document.getElementById("connDot").className = "dot live";
+    document.getElementById("connText").textContent = "Server Terhubung";
+    document.getElementById("lastSyncText").textContent = d.waktu || "--:--:--";
+
+    const suhu = Number(d.suhu || 0);
+    const sMin = Number(d.suhu_min || 30.0);
+    const sMax = Number(d.suhu_buang_panas || 32.5);
+    document.getElementById("valSuhu").textContent = suhu.toFixed(1);
+    document.getElementById("lblSuhuMin").textContent = sMin.toFixed(1);
+    document.getElementById("lblSuhuMax").textContent = sMax.toFixed(1);
+
+    const pctSuhu = Math.min(100, Math.max(5, ((suhu - 24) / (38 - 24)) * 100));
+    const barSuhu = document.getElementById("barSuhu");
+    const badgeSuhu = document.getElementById("suhuStatusBadge");
+    barSuhu.style.width = pctSuhu + "%";
+    if (suhu < sMin) {
+      barSuhu.style.background = "var(--amber)";
+      badgeSuhu.textContent = "RENDAH (HEATING)";
+      badgeSuhu.className = "badge b-amber";
+    } else if (suhu > sMax) {
+      barSuhu.style.background = "var(--crimson)";
+      badgeSuhu.textContent = "TINGGI (COOLING)";
+      badgeSuhu.className = "badge b-crimson";
+    } else {
+      barSuhu.style.background = "var(--emerald)";
+      badgeSuhu.textContent = "OPTIMAL";
+      badgeSuhu.className = "badge b-emerald";
+    }
+
+    const hum = Number(d.kelembapan || 0);
+    const hMax = Number(d.hum_max || 85);
+    document.getElementById("valHum").textContent = hum.toFixed(1);
+    document.getElementById("lblHumMax").textContent = hMax.toFixed(0);
+    const barHum = document.getElementById("barHum");
+    const badgeHum = document.getElementById("humStatusBadge");
+    barHum.style.width = Math.min(100, Math.max(5, hum)) + "%";
+    if (hum > hMax) {
+      barHum.style.background = "var(--cobalt)";
+      badgeHum.textContent = "LEMBAP BERLEBIH";
+      badgeHum.className = "badge b-cobalt";
+    } else {
+      barHum.style.background = "var(--emerald)";
+      badgeHum.textContent = "IDEAL";
+      badgeHum.className = "badge b-emerald";
+    }
+
+    const isBuka = (d.pintu === "TERBUKA");
+    document.getElementById("valPintuTitle").textContent = isBuka ? "Pintu Terbuka" : "Pintu Tertutup";
+    document.getElementById("valPintuRaw").textContent = d.pintu || "TERTUTUP";
+
+    const alarmStr = d.alarm || "AMAN";
+    const alarmBadge = document.getElementById("alarmBadge");
+    const alertBanner = document.getElementById("alertBanner");
+    if (alarmStr === "PINTU_PAKSA") {
+      alarmBadge.textContent = "PINTU PAKSA!";
+      alarmBadge.className = "badge b-crimson";
+      alertBanner.classList.add("show");
+      document.getElementById("alertBannerText").textContent = "BAHAYA KEAMANAN: Pintu ruang fermentasi dibuka paksa tanpa tap RFID / PIN!";
+    } else if (alarmStr === "SUHU_KRITIS") {
+      alarmBadge.textContent = "SUHU KRITIS";
+      alarmBadge.className = "badge b-crimson";
+      alertBanner.classList.add("show");
+      document.getElementById("alertBannerText").textContent = "PERINGATAN IKLIM: Suhu ruang fermentasi melewati batas aman ragi tempe!";
+    } else if (alarmStr === "MANUAL_ON") {
+      alarmBadge.textContent = "BUZZER MANUAL";
+      alarmBadge.className = "badge b-amber";
+      alertBanner.classList.remove("show");
+    } else {
+      alarmBadge.textContent = "AMAN";
+      alarmBadge.className = "badge b-emerald";
+      alertBanner.classList.remove("show");
+    }
+
+    renderKontrol(hitungEfektif(d));
+
+    if (!configFormInitialized && d.suhu_min !== undefined) {
+      configFormInitialized = true;
+      document.getElementById("inpSuhuMin").value   = Number(d.suhu_min).toFixed(1);
+      document.getElementById("inpSuhuOff").value   = Number(d.suhu_target_off).toFixed(1);
+      document.getElementById("inpSuhuPanas").value = Number(d.suhu_buang_panas).toFixed(1);
+      document.getElementById("inpHumMax").value    = Number(d.hum_max).toFixed(0);
+      document.getElementById("inpSuhuBawah").value = Number(d.suhu_bahaya_bawah).toFixed(1);
+      document.getElementById("inpSuhuAtas").value  = Number(d.suhu_bahaya_atas).toFixed(1);
+    }
+  }
+
+  function bukaStreamStatus() {
+    if (statusStream) statusStream.close();
+    statusStream = new EventSource(`${DB_URL}/tempe/status_terkini.json?auth=${DB_AUTH}`);
+
+    statusStream.addEventListener("put", e => {
+      try {
+        const payload = JSON.parse(e.data);
+        terapkanStatus(payload.data);
+      } catch (err) {}
+    });
+    statusStream.addEventListener("patch", e => {
+      try {
+        const payload = JSON.parse(e.data);
+        terapkanStatus({ ...lastStatus, ...payload.data });
+      } catch (err) {}
+    });
+    statusStream.addEventListener("keep-alive", () => {});
+    statusStream.addEventListener("cancel", () => {
+      document.getElementById("connDot").className = "dot warn";
+      document.getElementById("connText").textContent = "Koneksi Terputus";
+    });
+    statusStream.addEventListener("auth_revoked", () => {
+      document.getElementById("connDot").className = "dot warn";
+      document.getElementById("connText").textContent = "Autentikasi Gagal";
+    });
+    statusStream.onerror = () => {
+      document.getElementById("connDot").className = "dot warn";
+      document.getElementById("connText").textContent = "Menyambung ulang...";
+      statusStream.close();
+      clearTimeout(streamRetryTimer);
+      streamRetryTimer = setTimeout(bukaStreamStatus, 3000);
+    };
+  }
+
+  /* ---------------- GRAFIK ---------------- */
+  function initChart() {
+    const ctx = document.getElementById("telemetryChart").getContext("2d");
+    chartInstance = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: "Suhu (°C)", data: [],
+            borderColor: "#D97706", backgroundColor: "rgba(217, 119, 6, 0.08)",
+            borderWidth: 2, pointRadius: IS_MOBILE ? 0 : 2, tension: 0.3, fill: true, yAxisID: "ySuhu"
+          },
+          {
+            label: "Kelembapan (%)", data: [],
+            borderColor: "#2563EB", backgroundColor: "rgba(37, 99, 235, 0.06)",
+            borderWidth: 2, pointRadius: IS_MOBILE ? 0 : 2, tension: 0.3, fill: true, yAxisID: "yHum"
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: { position: "top", labels: { usePointStyle: true, boxWidth: 8, font: { family: "'Plus Jakarta Sans', sans-serif", weight: "600", size: IS_MOBILE ? 10 : 12 } } }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { maxTicksLimit: IS_MOBILE ? 4 : 8, maxRotation: 0, autoSkip: true, font: { family: "'JetBrains Mono', monospace", size: IS_MOBILE ? 9 : 11 } }
+          },
+          ySuhu: {
+            type: "linear", position: "left", suggestedMin: 25, suggestedMax: 38,
+            title: { display: !IS_MOBILE, text: "Suhu (°C)", font: { weight: "600", size: 11 } },
+            ticks: { font: { family: "'JetBrains Mono', monospace", size: IS_MOBILE ? 9 : 11 }, maxTicksLimit: 5 }
+          },
+          yHum: {
+            type: "linear", position: "right", suggestedMin: 50, suggestedMax: 100,
+            grid: { drawOnChartArea: false },
+            title: { display: !IS_MOBILE, text: "Kelembapan (%)", font: { weight: "600", size: 11 } },
+            ticks: { font: { family: "'JetBrains Mono', monospace", size: IS_MOBILE ? 9 : 11 }, maxTicksLimit: 5 }
+          }
+        }
+      }
+    });
+  }
+
+  async function muatGrafik() {
+    if (chartBusy || document.hidden) return;
+    chartBusy = true;
+    try {
+      const limit = parseInt(document.getElementById("chartLimit").value || "50", 10);
+      const res = await fetch(`${DB_URL}/tempe/riwayat_data.json?orderBy="$key"&limitToLast=${limit}&auth=${DB_AUTH}`, { cache: "no-store" });
+      const data = await res.json();
+      if (!data || !chartInstance) return;
+
+      const list = Object.entries(data)
+        .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+        .map(([, v]) => v);
+
+      chartInstance.data.labels = list.map(item => {
+        const w = item.waktu || "";
+        return w.includes(" ") ? w.split(" ")[1] : w.replace("OFFLINE_", "");
+      });
+      chartInstance.data.datasets[0].data = list.map(item => Number(item.suhu));
+      chartInstance.data.datasets[1].data = list.map(item => Number(item.kelembapan));
+      chartInstance.update("none");
+    } catch (e) {
+    } finally {
+      chartBusy = false;
+    }
+  }
+
+  /* ---------------- LOG ---------------- */
+  async function muatLogKejadian() {
+    if (logBusy || document.hidden) return;
+    logBusy = true;
+    try {
+      const res = await fetch(`${DB_URL}/tempe/log_kejadian.json?orderBy="$key"&limitToLast=60&auth=${DB_AUTH}`, { cache: "no-store" });
+      const logs = await res.json();
+      if (!logs) return;
+      allLogsCache = Object.values(logs).reverse();
+      renderTabelLog();
+    } catch (e) {
+    } finally {
+      logBusy = false;
+    }
+  }
+
+  function renderTabelLog() {
+    const filter = document.getElementById("filterLog").value;
+    const tbody = document.getElementById("tabelLogBody");
+
+    const filtered = allLogsCache.filter(item => {
+      const j = (item.jenis || "").toUpperCase();
+      if (filter === "PINTU") return j.includes("PINTU") || j.includes("AKSES");
+      if (filter === "MANUAL") return j.includes("MODE") || j.includes("WEB_") || j.includes("KEYPAD_");
+      if (filter === "BATAS") return j.includes("BATAS");
+      return true;
+    }).slice(0, 20);
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:var(--text-muted);">Belum ada riwayat pada kategori ini.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filtered.map(item => {
+      const j = item.jenis || "-";
+      let badgeClass = "b-neutral";
+      if (j.includes("PAKSA") || j.includes("DITOLAK") || j.includes("RESTART")) badgeClass = "b-crimson";
+      else if (j.includes("MANUAL") || j.includes("WEB_") || j.includes("KEYPAD_")) badgeClass = "b-amber";
+      else if (j.includes("AUTO") || j.includes("DITUTUP") || j.includes("SAH")) badgeClass = "b-emerald";
+      else if (j.includes("BATAS")) badgeClass = "b-cobalt";
+
+      return `
+        <tr>
+          <td class="mono" style="font-size:12px; color:var(--text-secondary); white-space:nowrap;">${item.waktu || "-"}</td>
+          <td><span class="badge ${badgeClass}">${j}</span></td>
+          <td>${item.detail || "-"}</td>
+        </tr>`;
+    }).join("");
+  }
+
+  /* ---------------- EKSPOR CSV ---------------- */
+  function csvCell(v) {
+    const s = (v === undefined || v === null) ? "" : String(v);
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+
+  async function exportLogCSV() {
+    showToast("Menyiapkan data CSV...");
+    try {
+      const [resRiwayat, resLog] = await Promise.all([
+        fetch(`${DB_URL}/tempe/riwayat_data.json?orderBy="$key"&limitToLast=${EXPORT_LIMIT_TELEMETRI}&auth=${DB_AUTH}`, { cache: "no-store" }),
+        fetch(`${DB_URL}/tempe/log_kejadian.json?orderBy="$key"&limitToLast=${EXPORT_LIMIT_KEJADIAN}&auth=${DB_AUTH}`, { cache: "no-store" })
+      ]);
+      const riwayat = (await resRiwayat.json()) || {};
+      const logs = (await resLog.json()) || {};
+
+      const baris = [];
+
+      Object.values(riwayat).forEach(r => {
+        baris.push({
+          waktu: r.waktu || "",
+          jenis: "TELEMETRI",
+          detail: "",
+          suhu: r.suhu,
+          kelembapan: r.kelembapan,
+          pintu: r.pintu || "",
+          heater: r.heater ? "ON" : "OFF",
+          kipas: r.kipas ? "ON" : "OFF",
+          servo: r.servo,
+          mode: r.mode || "",
+          alarm: r.alarm || ""
+        });
+      });
+
+      Object.values(logs).forEach(l => {
+        baris.push({
+          waktu: l.waktu || "",
+          jenis: l.jenis || "",
+          detail: l.detail || "",
+          suhu: "", kelembapan: "", pintu: "", heater: "", kipas: "", servo: "", mode: "", alarm: ""
+        });
+      });
+
+      baris.sort((a, b) => (a.waktu < b.waktu ? -1 : a.waktu > b.waktu ? 1 : 0));
+
+      if (baris.length === 0) {
+        showToast("Belum ada data untuk diekspor.");
+        return;
+      }
+
+      const header = ["Waktu", "Jenis_Kejadian", "Detail", "Suhu_C", "Kelembapan_Persen",
+                      "Status_Pintu", "Heater", "Kipas", "Servo_Derajat", "Mode", "Status_Alarm"];
+      const isi = baris.map(b => [
+        b.waktu, b.jenis, b.detail, b.suhu, b.kelembapan,
+        b.pintu, b.heater, b.kipas, b.servo, b.mode, b.alarm
+      ].map(csvCell).join(","));
+
+      const csv = "\uFEFF" + header.map(csvCell).join(",") + "\n" + isi.join("\n") + "\n";
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `Telemetri_Fermentasi_Tempe_${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(`CSV berhasil dibuat: ${baris.length} baris.`);
+    } catch (e) {
+      showToast("Gagal mengambil data untuk CSV. Cek koneksi internet.");
+    }
+  }
+
+  /* ---------------- INIT ---------------- */
+  initChart();
+  updateAuthUI();
+  bukaStreamStatus();
+  muatGrafik();
+  muatLogKejadian();
+
+  setInterval(muatGrafik, 10000);
+  setInterval(muatLogKejadian, 8000);
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      muatGrafik();
+      muatLogKejadian();
+      if (!statusStream || statusStream.readyState === EventSource.CLOSED) bukaStreamStatus();
+    }
+  });
+</script>
+</body>
+</html>
